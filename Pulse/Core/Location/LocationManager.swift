@@ -27,10 +27,14 @@ final class LocationManager: NSObject {
     /// Uses GPS course when the user is moving and compass heading otherwise.
     private(set) var navigationHeading: CLLocationDirection?
 
-    private let manager = CLLocationManager()
+    /// Receives every accepted GPS fix, including batched fixes delivered
+    /// while the app is in the background. A run session uses this instead
+    /// of observing `userLocation`, because SwiftUI views don't update in
+    /// the background and `userLocation` only keeps the latest fix.
+    @ObservationIgnored
+    var onLocationsUpdate: (([CLLocation]) -> Void)?
 
-    /// Indicates whether the app should support location updates in the background.
-    private let allowsBackgroundUpdates: Bool
+    private let manager = CLLocationManager()
 
     /// The compass heading after smoothing to reduce sensor jitter.
     private var smoothedCompassHeading: CLLocationDirection?
@@ -38,8 +42,7 @@ final class LocationManager: NSObject {
     /// Indicates whether GPS course is currently being used as the navigation heading source.
     private var isFollowingCourse = false
 
-    init(allowsBackgroundUpdates: Bool = false) {
-        self.allowsBackgroundUpdates = allowsBackgroundUpdates
+    override init() {
         super.init()
 
         manager.delegate = self
@@ -53,19 +56,13 @@ final class LocationManager: NSObject {
         authorizationStatus = manager.authorizationStatus
     }
 
+    /// When In Use is enough: with the `location` background mode, updates
+    /// started in the foreground keep running after the screen locks.
     func requestPermission() {
-        if allowsBackgroundUpdates {
-            manager.requestAlwaysAuthorization()
-        } else {
-            manager.requestWhenInUseAuthorization()
-        }
+        manager.requestWhenInUseAuthorization()
     }
 
     func startNavigationUpdates() {
-        if allowsBackgroundUpdates {
-            manager.allowsBackgroundLocationUpdates = true
-        }
-
         manager.startUpdatingLocation()
 
         if CLLocationManager.headingAvailable() {
@@ -76,10 +73,14 @@ final class LocationManager: NSObject {
     func stopNavigationUpdates() {
         manager.stopUpdatingLocation()
         manager.stopUpdatingHeading()
+        setBackgroundTracking(false)
+    }
 
-        if allowsBackgroundUpdates {
-            manager.allowsBackgroundLocationUpdates = false
-        }
+    /// Keeps GPS running while the app is in the background, showing the
+    /// system location indicator. Enable only for an active run to save battery.
+    func setBackgroundTracking(_ isEnabled: Bool) {
+        manager.allowsBackgroundLocationUpdates = isEnabled
+        manager.showsBackgroundLocationIndicator = isEnabled
     }
 
     /// Selects the best navigation heading source between GPS course and compass heading.
@@ -132,13 +133,19 @@ extension LocationManager: CLLocationManagerDelegate {
         _ manager: CLLocationManager,
         didUpdateLocations locations: [CLLocation]
     ) {
-        guard let location = locations.last else {
-            return
+        let validLocations = locations.filter {
+            $0.horizontalAccuracy >= 0
+                && $0.horizontalAccuracy <= NavigationConstants.maxHorizontalAccuracy
         }
 
-        // Ignores locations with poor horizontal accuracy or stale timestamps.
-        guard location.horizontalAccuracy >= 0,
-              location.horizontalAccuracy <= NavigationConstants.maxHorizontalAccuracy,
+        // Forward the whole batch: fixes delivered late in the background
+        // are still part of the run, so no age check here.
+        if !validLocations.isEmpty {
+            onLocationsUpdate?(validLocations)
+        }
+
+        // Only a fresh fix should move the user dot and camera.
+        guard let location = validLocations.last,
               -location.timestamp.timeIntervalSinceNow <= NavigationConstants.maxLocationAge
         else {
             return

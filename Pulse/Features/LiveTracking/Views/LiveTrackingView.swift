@@ -35,9 +35,8 @@ struct LiveTrackingView: View {
         .onChange(of: locationManager.userLocation) { _, newLocation in
             guard let location = newLocation else { return }
 
-            vm.runSession.addLocation(location)
-
-            // Check for route deviation and reroute if needed
+            // RunSession records fixes itself via LocationManager.onLocationsUpdate.
+            // Rerouting only matters while the map is on screen.
             Task {
                 await vm.checkAndRerouteIfNeeded(userLocation: location)
             }
