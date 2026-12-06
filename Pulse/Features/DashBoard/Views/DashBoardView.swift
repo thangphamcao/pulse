@@ -60,7 +60,10 @@ struct DashBoardView: View {
 extension DashBoardView {
 
     var topBarLeadingItem: some View {
-        AppImage(source: .asset("avatar_test"))
+        Image(systemName: "person.crop.circle.fill")
+            .resizable()
+            .scaledToFit()
+            .foregroundStyle(.secondary)
             .frame(width: 36, height: 36)
             .clipShape(Circle())
             .overlay(

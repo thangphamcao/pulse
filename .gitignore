@@ -17,3 +17,7 @@ build/
 *.ipa
 *.dSYM.zip
 *.dSYM
+
+# Private notes and design drafts (kept locally, not published)
+Pulse/Agent/
+Design/
