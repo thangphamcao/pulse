@@ -19,7 +19,7 @@ struct SplitBarChart: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Splits")
                     .font(.headline)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
 
                 ForEach(splits) { split in
                     splitRow(split)
@@ -50,7 +50,7 @@ struct SplitBarChart: View {
 
             Text(formattedPace(split.pace))
                 .font(.custom("JetBrains Mono", size: 12))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .frame(width: 48, alignment: .trailing)
         }
     }

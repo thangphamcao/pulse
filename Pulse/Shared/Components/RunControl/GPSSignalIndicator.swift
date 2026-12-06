@@ -33,7 +33,7 @@ struct GPSSignalIndicator: View {
             HStack(spacing: 2) {
                 ForEach(1...5, id: \.self) { level in
                     RoundedRectangle(cornerRadius: 1)
-                        .fill(level <= signalStrength ? signalColor : Color.white.opacity(0.2))
+                        .fill(level <= signalStrength ? signalColor : Color.primary.opacity(0.2))
                         .frame(width: 3, height: CGFloat(level) * 3)
                 }
             }

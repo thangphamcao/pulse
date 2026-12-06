@@ -101,7 +101,7 @@ extension AnalyticsView {
 
             Text(value)
                 .font(.custom("JetBrains Mono", size: 16).weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
 
             Text(title)
                 .font(.caption)
@@ -187,7 +187,7 @@ extension AnalyticsView {
             VStack(spacing: 4) {
                 Text("\(longestStreak)")
                     .font(.custom("JetBrains Mono", size: 36).weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Text("Longest Streak")
                     .font(.caption)
                     .foregroundStyle(.secondary)

@@ -10,11 +10,11 @@ struct ListItemView: View {
 
             Image(systemName: item.icon)
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .frame(width: 44, height: 44)
                 .background(
                     Circle()
-                        .fill(Color(red: 35/255, green: 36/255, blue: 41/255))
+                        .fill(Color.theme.surface)
                 )
 
             VStack(alignment: .leading, spacing: 4) {

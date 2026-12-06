@@ -124,7 +124,7 @@ struct OnboardingView: View {
 
             Text(page.title)
                 .font(.custom("Anybody", size: 28).weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
 
             Text(page.description)

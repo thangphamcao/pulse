@@ -11,8 +11,12 @@ import MapKit
 struct BaseMapView: View {
     
     @Binding var state: MapViewState
-    var mapMode: MapMode = .flat2D
-    var liveRoute: [CLLocationCoordinate2D] = []
+    @Binding var mapMode: MapMode
+    /// Route still ahead of the user while following; drawn instead of the full route.
+    var remainingRoute: [CLLocationCoordinate2D] = []
+    /// True once a run starts: the camera follows the user and route
+    /// changes (such as reroutes) no longer reframe the map.
+    var isFollowingUser = false
 
     @Environment(LocationManager.self) private var locationManager
     @Environment(NavigationCameraDriver.self) private var cameraDriver
@@ -22,14 +26,16 @@ struct BaseMapView: View {
     
     init(
         state: Binding<MapViewState>,
-        mapMode: MapMode = .flat2D,
-        liveRoute: [CLLocationCoordinate2D] = [],
+        mapMode: Binding<MapMode>,
+        remainingRoute: [CLLocationCoordinate2D] = [],
+        isFollowingUser: Bool = false,
         focusDistance: CLLocationDistance = 800,
         focusPitch: CGFloat = 70
     ) {
         self._state = state
-        self.mapMode = mapMode
-        self.liveRoute = liveRoute
+        self._mapMode = mapMode
+        self.remainingRoute = remainingRoute
+        self.isFollowingUser = isFollowingUser
         self.focusDistance = focusDistance
         self.focusPitch = focusPitch
     }
@@ -73,7 +79,15 @@ struct BaseMapView: View {
         .onChange(of: state.markers) { _, newMarkers in
             focusFirstSearchResult(from: newMarkers)
         }
+        .onChange(of: isFollowingUser, initial: true) {
+            // Lower third during a run, so more of the road ahead is visible
+            cameraDriver.userScreenPosition = isFollowingUser
+                ? NavigationConstants.runningUserScreenPosition
+                : NavigationConstants.centeredUserScreenPosition
+        }
         .onChange(of: state.route) {
+            // A reroute mid-run must not pull the camera off the user
+            guard !isFollowingUser else { return }
             focusRoute()
         }
         .task(id: state.destination) {
@@ -105,11 +119,9 @@ struct BaseMapView: View {
             cameraDriver.start()
             if isShowingPlannedRoute {
                 focusRoute()
-            } else if mapMode == .realistic3D {
-                cameraDriver.focusOnUser(
-                    distance: mapMode.cameraDistance,
-                    pitch: mapMode.cameraPitch
-                )
+            } else {
+                // Follow heading-up in both modes, like turn-by-turn navigation
+                recenterOnUser()
             }
         }
         .onDisappear {
@@ -120,20 +132,38 @@ struct BaseMapView: View {
 
 extension BaseMapView {
     var mapControls: some View {
-        VStack {
-            if mapMode == .flat2D {
-                MapUserLocationButton(scope: mapScope).tint(Color.theme.primary)
-            }
+        VStack(spacing: 8) {
             MapCompass(scope: mapScope).mapControlVisibility(.visible)
+
+            Button(mapMode == .flat2D ? "3D" : "2D", action: toggleMapMode)
+                .buttonStyle(.mapControl)
+                .accessibilityLabel(mapMode == .flat2D ? "Switch to 3D map" : "Switch to 2D map")
+
+            // Replaces MapUserLocationButton, which hands off to north-up
+            // system follow; this keeps heading-up navigation in both modes.
+            Button("Re-center", systemImage: "location.fill", action: recenterOnUser)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.mapControl)
+                .foregroundStyle(Color.theme.primary)
         }
-        .padding(.trailing, 10)
-        .padding(.bottom, 10)
-        .buttonBorderShape(.circle)
+        .padding(.trailing, 12)
+        .padding(.bottom, 16)
+    }
+
+    private func toggleMapMode() {
+        mapMode = mapMode == .flat2D ? .realistic3D : .flat2D
+    }
+
+    private func recenterOnUser() {
+        cameraDriver.focusOnUser(
+            distance: mapMode.cameraDistance,
+            pitch: mapMode.cameraPitch
+        )
     }
 
     /// True before the run starts, while the planned route is on screen.
     private var isShowingPlannedRoute: Bool {
-        state.route != nil && liveRoute.isEmpty
+        state.route != nil && !isFollowingUser
     }
     
     var routeSheetView: some View {
@@ -168,20 +198,14 @@ extension BaseMapView {
             .tag(destination)
         }
         
-        // Show planned route only before run starts
-        if let route = state.route, liveRoute.isEmpty {
+        // While following, only the part ahead of the user is drawn,
+        // so the line disappears behind them as they move.
+        if isFollowingUser, remainingRoute.count > 1 {
+            MapPolyline(coordinates: remainingRoute)
+                .stroke(.blue, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+        } else if let route = state.route {
             MapPolyline(route.polyline)
                 .stroke(.blue, lineWidth: 5)
-        }
-
-        // Live GPS track while running
-        if liveRoute.count > 1 {
-            MapPolyline(coordinates: liveRoute)
-                .stroke(
-                    Color.theme.primary,
-                    style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round)
-                )
-                .mapOverlayLevel(level: .aboveRoads)
         }
         
         if state.showsUserLocation {

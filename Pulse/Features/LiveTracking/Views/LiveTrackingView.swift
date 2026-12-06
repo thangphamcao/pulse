@@ -14,8 +14,9 @@ struct LiveTrackingView: View {
         // its controls in the visible area, while still drawing beneath them.
         InteractiveMapView(
             state: $vm.mapState,
-            mapMode: vm.mapMode,
-            liveRoute: liveRouteWithTip
+            mapMode: $vm.mapMode,
+            remainingRoute: vm.remainingRoute,
+            isFollowingUser: vm.runSession.state != .idle
         )
         .safeAreaInset(edge: .top) {
             topOverlay
@@ -36,7 +37,8 @@ struct LiveTrackingView: View {
             guard let location = newLocation else { return }
 
             // RunSession records fixes itself via LocationManager.onLocationsUpdate.
-            // Rerouting only matters while the map is on screen.
+            // Route trimming and rerouting only matter while the map is on screen.
+            vm.updateRemainingRoute(for: location)
             Task {
                 await vm.checkAndRerouteIfNeeded(userLocation: location)
             }
@@ -50,25 +52,6 @@ struct LiveTrackingView: View {
             newCount > oldCount ? .impact(weight: .light) : nil
         }
     }
-}
-
-// MARK: - Live Route with trailing tip
-extension LiveTrackingView {
-
-    /// Appends the user's current coordinate to the smoothed route so the
-    /// polyline visually "chases" the user dot in real-time instead of
-    /// jumping in chunks when a new GPS fix is accepted.
-    private var liveRouteWithTip: [CLLocationCoordinate2D] {
-        let base = viewModel.runSession.smoothedRoute
-        guard viewModel.runSession.state == .running,
-              !base.isEmpty,
-              let current = locationManager.userLocation?.coordinate
-        else {
-            return base
-        }
-        return base + [current]
-    }
-
 }
 
 // MARK: - Top Overlay
@@ -92,7 +75,7 @@ extension LiveTrackingView {
                 }
                 .labelStyle(.iconOnly)
                 .font(.body.bold())
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .frame(width: 44, height: 44)
                 .background(.ultraThinMaterial, in: .circle)
             }
@@ -112,10 +95,10 @@ extension LiveTrackingView {
             if viewModel.isRerouting {
                 HStack(spacing: 8) {
                     ProgressView()
-                        .tint(.white)
+                        .tint(.primary)
                     Text("Recalculating route...")
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
@@ -135,15 +118,12 @@ extension LiveTrackingView {
 
     @ViewBuilder
     private var bottomPanel: some View {
-        @Bindable var vm = viewModel
-
         Group {
             switch viewModel.runSession.state {
             case .idle:
                 PreRunPanel(
                     destination: viewModel.mapState.destination,
                     route: viewModel.mapState.route,
-                    mapMode: $vm.mapMode,
                     onStartRun: { viewModel.beginRun() },
                     onSearchDestination: onSelectDestination
                 )
@@ -153,14 +133,13 @@ extension LiveTrackingView {
 
             case .running:
                 RunningMetricsPanel(
-                    metrics: viewModel.runSession.currentMetrics,
-                    mapMode: $vm.mapMode,
+                    runSession: viewModel.runSession,
                     onPause: { viewModel.pauseRun() }
                 )
 
             case .paused:
                 PausedPanel(
-                    metrics: viewModel.runSession.currentMetrics,
+                    runSession: viewModel.runSession,
                     onResume: { viewModel.resumeRun() },
                     onStop: { viewModel.stopRun() }
                 )
@@ -169,8 +148,8 @@ extension LiveTrackingView {
                 EmptyView()
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 16)
+        // Sheets span the full width and reach the bottom edge
+        .animation(.snappy, value: viewModel.runSession.state)
     }
 }
 

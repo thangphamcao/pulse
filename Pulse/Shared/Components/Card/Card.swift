@@ -36,7 +36,7 @@ struct CardView: View {
             }
             Text(value)
                 .font(.subheadline)
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .fontWeight(.semibold)
         }.frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)

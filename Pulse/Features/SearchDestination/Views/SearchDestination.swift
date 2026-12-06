@@ -9,9 +9,6 @@ struct SearchDestination: View {
         @Bindable var searchState = viewModel.destinationSearch.state
         let isSearching = searchState.isSearching
         let results = searchState.results
-        let isNoResults = searchState.hasSubmitted
-            && results.isEmpty
-            && !isSearching
         
         VStack(spacing: 24) {
             
@@ -29,30 +26,33 @@ struct SearchDestination: View {
             }
             
             
-            if isNoResults {
-                ContentUnavailableView(
-                    "No Results",
-                    systemImage: "magnifyingglass",
-                    description: Text("Try another destination.")
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                
-            } else if searchState.isLoading {
-                Spacer()
-                ProgressView("Searching...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Spacer()
-                
-            } else {
+            if !isSearching {
                 ScrollView {
-                    if isSearching {
-                        searchResultSection
-                    } else {
-                        searchPromptSection
+                    searchPromptSection
+                }
+                .scrollIndicators(.hidden)
+
+            } else if !results.isEmpty {
+                // Keep the previous results while the next ones load,
+                // so the list doesn't flash empty on every keystroke.
+                ScrollView {
+                    if searchState.isAwaitingResults {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                            .padding(.bottom, 8)
                     }
+                    searchResultSection
                 }
                 .scrollIndicators(.hidden)
                 .scrollDismissesKeyboard(.immediately)
+
+            } else if searchState.isAwaitingResults {
+                ProgressView("Searching...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            } else {
+                ContentUnavailableView.search(text: searchState.query)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .padding(.horizontal)

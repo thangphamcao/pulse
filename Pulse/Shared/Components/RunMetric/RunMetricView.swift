@@ -6,12 +6,16 @@ struct RunMetricView: View {
         case hero
         case card
         case compact
+        /// Glanceable metric for the live-tracking bottom sheet
+        case sheet
     }
 
     let label: String
     let value: String
     let unit: String
     let style: Style
+    /// Draws the value in the accent color, for the most important metric.
+    var isAccent = false
 
     var body: some View {
         Group {
@@ -22,6 +26,8 @@ struct RunMetricView: View {
                 cardView
             case .compact:
                 compactView
+            case .sheet:
+                sheetView
             }
         }
         .accessibilityElement(children: .ignore)
@@ -47,7 +53,7 @@ struct RunMetricView: View {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(value)
                     .font(.custom("JetBrains Mono", size: 20).weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Text(unit)
                     .font(.custom("JetBrains Mono", size: 12))
                     .foregroundStyle(.secondary)
@@ -65,10 +71,31 @@ struct RunMetricView: View {
         VStack(spacing: 2) {
             Text(value)
                 .font(.custom("JetBrains Mono", size: 16).weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
             Text(label)
                 .font(.custom("Lexend", size: 10))
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private var sheetView: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value)
+                    .font(.custom("JetBrains Mono", size: 24, relativeTo: .title2).weight(.bold))
+                    .foregroundStyle(isAccent ? Color.theme.primary : .primary)
+                if !unit.isEmpty {
+                    Text(unit)
+                        .font(.custom("Lexend", size: 12, relativeTo: .caption))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Text(label)
+                .font(.custom("Lexend", size: 12, relativeTo: .caption))
+                .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

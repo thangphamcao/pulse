@@ -1,11 +1,13 @@
 import SwiftUI
 import MapKit
 
+/// Bottom sheet shown before the run: the chosen route (tap to change) and Start.
+/// Without a destination it only shows Start, since the top search bar
+/// already offers destination search.
 struct PreRunPanel: View {
 
     let destination: MKMapItem?
     let route: MKRoute?
-    @Binding var mapMode: MapMode
     let onStartRun: () -> Void
     let onSearchDestination: () -> Void
 
@@ -13,78 +15,51 @@ struct PreRunPanel: View {
     private var unit: DistanceUnit { DistanceUnit(rawValue: distanceUnitRaw) ?? .kilometers }
 
     var body: some View {
-        VStack(spacing: 16) {
-
-            if let route, let destination {
-                Button(action: onSearchDestination) {
-                    routeInfo(destination: destination, route: route)
+        RunBottomSheet {
+            VStack(spacing: 16) {
+                if let destination {
+                    Button(action: onSearchDestination) {
+                        routeRow(destination: destination)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Choose a different destination")
                 }
-                .buttonStyle(.plain)
-            } else {
-                searchDestinationButton
-            }
 
-            HStack {
-                MapModeToggle(mode: $mapMode)
-                Spacer()
+                RunControlButton(variant: .start, action: onStartRun)
             }
-
-            RunControlButton(variant: .start, action: onStartRun)
         }
-        .padding(20)
-        .background(
-            .ultraThinMaterial,
-            in: RoundedRectangle(cornerRadius: 24)
-        )
     }
 
-    private var searchDestinationButton: some View {
-        Button(action: onSearchDestination) {
-            HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(Color.theme.primary)
-                Text("Search destination...")
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color.theme.card)
-            )
-        }
-        .buttonStyle(.plain)
-    }
+    private func routeRow(destination: MKMapItem) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "flag.fill")
+                .foregroundStyle(.red)
+                .accessibilityHidden(true)
 
-    private func routeInfo(destination: MKMapItem, route: MKRoute) -> some View {
-        HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(destination.name ?? "Destination")
                     .font(.headline)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
 
-                Text(formattedRouteDistance(route.distance))
-                    .font(.custom("JetBrains Mono", size: 14))
+                Text(routeSummary)
+                    .font(.custom("JetBrains Mono", size: 12, relativeTo: .caption))
                     .foregroundStyle(Color.theme.primary)
             }
 
             Spacer()
 
-            VStack(alignment: .trailing, spacing: 4) {
-                Text("Est. Time")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text(formattedDuration(route.expectedTravelTime))
-                    .font(.custom("JetBrains Mono", size: 14))
-                    .foregroundStyle(.white)
-            }
+            Image(systemName: "chevron.right")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.theme.card)
-        )
+        .contentShape(.rect)
+    }
+
+    /// "2.1 km · 25 min", or a placeholder while the route is calculated.
+    private var routeSummary: String {
+        guard let route else { return "Calculating route…" }
+        return "\(formattedRouteDistance(route.distance)) · \(formattedDuration(route.expectedTravelTime))"
     }
 
     /// Formats the route distance in the user's preferred unit.

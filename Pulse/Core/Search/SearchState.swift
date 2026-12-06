@@ -15,20 +15,30 @@ final class SearchState<Result> {
 
     var results: [Result] = []
 
-    var isLoading = false
+    /// The query `results` belong to; nil until a search completes.
+    var resultsQuery: String?
 
     var isFocused = false
 
-    var hasSubmitted = false
+    /// `text` without surrounding whitespace, as sent to the search service.
+    var query: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var isSearching: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !query.isEmpty
+    }
+
+    /// True from the first keystroke until results for the current text
+    /// arrive, including the debounce delay, so there's never a gap where
+    /// an empty result list is shown.
+    var isAwaitingResults: Bool {
+        isSearching && resultsQuery != query
     }
 
     func clear() {
         text = ""
         results = []
-        hasSubmitted = false
-        isLoading = false
+        resultsQuery = nil
     }
 }

@@ -66,6 +66,12 @@ final class NavigationCameraDriver: NSObject {
     private var targetDistance: CLLocationDistance = NavigationConstants.systemFollowDistance
     private var targetPitch: CGFloat = NavigationConstants.systemFollowPitch
 
+    /// Where the user should sit on screen, as a fraction of the map height
+    /// from the bottom. Eased like distance and pitch, so switching between
+    /// centered and running positions glides instead of jumping.
+    var userScreenPosition: Double = NavigationConstants.centeredUserScreenPosition
+    private var renderedScreenPosition: Double = NavigationConstants.centeredUserScreenPosition
+
     private var displayLink: CADisplayLink?
     private var lastFrameTimestamp: CFTimeInterval = 0
 
@@ -260,11 +266,13 @@ final class NavigationCameraDriver: NSObject {
             )
             renderedDistance += (targetDistance - renderedDistance) * focusFactor
             renderedPitch += (targetPitch - renderedPitch) * focusFactor
+            renderedScreenPosition += (userScreenPosition - renderedScreenPosition) * focusFactor
         } else {
             renderedCoordinate = targetCoordinate
             renderedHeading = targetHeading ?? renderedHeading
             renderedDistance = targetDistance
             renderedPitch = targetPitch
+            renderedScreenPosition = userScreenPosition
         }
 
         guard mode == .focus, let coordinate = renderedCoordinate else {
@@ -288,6 +296,7 @@ final class NavigationCameraDriver: NSObject {
         let center = applyingLookAhead(
             to: coordinate,
             distance: renderedDistance,
+            pitch: renderedPitch,
             heading: renderedHeading
         )
         
@@ -322,13 +331,16 @@ final class NavigationCameraDriver: NSObject {
 }
 
 extension NavigationCameraDriver {
+    /// Moves the camera center ahead of the user so the user appears at
+    /// `userScreenPosition` of the map height.
     private func applyingLookAhead(
         to coordinate: CLLocationCoordinate2D,
         distance: CLLocationDistance,
+        pitch: CGFloat,
         heading: CLLocationDirection
     ) -> CLLocationCoordinate2D {
         coordinate.offset(
-            distance: distance * NavigationConstants.lookAheadRatio,
+            distance: lookAheadDistance(cameraDistance: distance, pitch: pitch),
             bearing: heading
         )
     }
@@ -339,7 +351,29 @@ extension NavigationCameraDriver {
         applyingLookAhead(
             to: camera.centerCoordinate,
             distance: camera.distance,
+            pitch: camera.pitch,
             heading: (camera.heading + 180).normalizedDegrees
         )
+    }
+
+    /// Ground distance between the screen center and the point shown at
+    /// `userScreenPosition`, for a camera looking at the center from
+    /// `cameraDistance` meters with the given pitch.
+    ///
+    /// The target point sits `offsetAngle` below the view's center ray.
+    /// Projecting both rays onto the ground from the camera height gives
+    /// `height × (tan(pitch) − tan(pitch − offsetAngle))`, which reduces to
+    /// `distance × tan(offsetAngle)` for a top-down 2D camera.
+    private func lookAheadDistance(
+        cameraDistance: CLLocationDistance,
+        pitch: CGFloat
+    ) -> CLLocationDistance {
+        let halfFieldOfView = NavigationConstants.verticalHalfFieldOfView * .pi / 180
+        let pitchRadians = Double(pitch) * .pi / 180
+        let screenOffset = 1 - 2 * renderedScreenPosition
+        let offsetAngle = atan(screenOffset * tan(halfFieldOfView))
+        let height = cameraDistance * cos(pitchRadians)
+
+        return height * (tan(pitchRadians) - tan(pitchRadians - offsetAngle))
     }
 }

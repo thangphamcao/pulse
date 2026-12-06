@@ -12,6 +12,9 @@ struct RunControlButton: View {
     let variant: Variant
     let action: () -> Void
 
+    /// Diameter of the round pause button, shared so sheet rows can align with it.
+    static let pauseSize: CGFloat = 52
+
     @State private var stopProgress: CGFloat = 0
     @GestureState private var isLongPressing = false
 
@@ -33,7 +36,7 @@ struct RunControlButton: View {
                 Text(variant == .start ? "Start Run" : "Resume")
                     .font(.body.weight(.semibold))
             }
-            .foregroundStyle(.black)
+            .foregroundStyle(Color.theme.onPrimary)
             .padding(.vertical, 16)
             .frame(maxWidth: .infinity)
             .background(
@@ -49,8 +52,8 @@ struct RunControlButton: View {
         Button(action: action) {
             Image(systemName: "pause.fill")
                 .font(.title2)
-                .foregroundStyle(.white)
-                .frame(width: 64, height: 64)
+                .foregroundStyle(.primary)
+                .frame(width: Self.pauseSize, height: Self.pauseSize)
                 .background(
                     Circle()
                         .fill(Color.theme.surface)

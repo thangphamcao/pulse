@@ -39,14 +39,14 @@ struct AppButton: View {
                     Text(title)
                         .font(.body.weight(.semibold))
                 }
-                .foregroundStyle(.black)
+                .foregroundStyle(Color.theme.onPrimary)
                 
                 HStack {
                     Spacer()
                     
                     if let rightIcon {
                         Image(systemName: rightIcon)
-                            .foregroundStyle(.black)
+                            .foregroundStyle(Color.theme.onPrimary)
                     }
                 }
             }

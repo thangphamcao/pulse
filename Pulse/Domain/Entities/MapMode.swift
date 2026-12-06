@@ -12,10 +12,11 @@ enum MapMode: String, CaseIterable, Equatable {
         }
     }
 
-    /// Camera distance from ground in meters
+    /// Camera distance from ground in meters.
+    /// 2D shows ~430 m of road, about 280 m of it ahead of the user.
     var cameraDistance: CLLocationDistance {
         switch self {
-        case .flat2D: 1200
+        case .flat2D: 800
         case .realistic3D: 150
         }
     }

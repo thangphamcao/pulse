@@ -25,7 +25,7 @@ struct MapCard: View {
                     Text(record.date.formatted(date: .abbreviated, time: .omitted))
                         .font(.subheadline)
                         .bold()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .padding(8)
                         .background(
                             RoundedRectangle(cornerRadius: 6)

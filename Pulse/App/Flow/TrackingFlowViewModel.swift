@@ -33,6 +33,18 @@ final class TrackingFlowViewModel {
 
     var lastRerouteTime: TimeInterval = 0
     var isRerouting = false
+    /// Consecutive fixes off the route; one noisy fix shouldn't trigger a reroute.
+    @ObservationIgnored private var offRouteFixCount = 0
+
+    // MARK: - Route progress
+
+    /// Part of the planned route still ahead of the user while running.
+    private(set) var remainingRoute: [CLLocationCoordinate2D] = []
+
+    /// Vertices of the route being followed, cached per route.
+    @ObservationIgnored private var routePoints: [MKMapPoint] = []
+    @ObservationIgnored private var trackedRoute: MKRoute?
+    @ObservationIgnored private var routeProgressSegment = 0
 
     init(locationManager: LocationManager, defaultMapMode: MapMode = .flat2D, weightKg: Double = 70) {
 
@@ -132,21 +144,36 @@ extension TrackingFlowViewModel {
 extension TrackingFlowViewModel {
 
     /// Threshold in meters — if user is farther than this from the route, recalculate.
-    private static let rerouteThreshold: CLLocationDistance = 50
+    /// Just above the 20 m accuracy that fixes are accepted at.
+    private static let rerouteThreshold: CLLocationDistance = 30
 
-    /// Minimum seconds between reroute attempts to avoid API spam.
-    private static let rerouteCooldown: TimeInterval = 15
+    /// Off-route fixes in a row needed before rerouting (~2 s at 1 Hz GPS).
+    private static let offRouteFixesBeforeReroute = 2
+
+    /// Minimum seconds between reroute attempts; MapKit throttles frequent
+    /// direction requests.
+    private static let rerouteCooldown: TimeInterval = 5
 
     /// Checks if the user has deviated from the planned route and recalculates if needed.
     func checkAndRerouteIfNeeded(userLocation: CLLocation) async {
         guard runSession.state == .running,
+              !isRerouting,
               let route = mapState.route,
               mapState.destination != nil
         else { return }
 
-        let distance = distanceFromRoute(userLocation: userLocation, route: route)
+        // Search the whole route so a U-turn is still measured correctly
+        guard let projection = RouteProjection.project(
+            MKMapPoint(userLocation.coordinate),
+            onto: route.polyline.mapPoints
+        ), projection.distance > Self.rerouteThreshold
+        else {
+            offRouteFixCount = 0
+            return
+        }
 
-        guard distance > Self.rerouteThreshold else { return }
+        offRouteFixCount += 1
+        guard offRouteFixCount >= Self.offRouteFixesBeforeReroute else { return }
 
         // Cooldown check
         let now = Date.now.timeIntervalSinceReferenceDate
@@ -154,30 +181,36 @@ extension TrackingFlowViewModel {
         lastRerouteTime = now
 
         // Recalculate from current position
+        offRouteFixCount = 0
         isRerouting = true
         let currentItem = MKMapItem(location: userLocation, address: nil)
         await fetchDirection(from: currentItem)
         isRerouting = false
+        updateRemainingRoute(for: userLocation)
     }
 
-    /// Computes the minimum distance from the user's location to the route polyline.
-    private func distanceFromRoute(userLocation: CLLocation, route: MKRoute) -> CLLocationDistance {
-        let polyline = route.polyline
-        let pointCount = polyline.pointCount
-        guard pointCount > 0 else { return .greatestFiniteMagnitude }
-
-        let points = polyline.points()
-        var minDistance: CLLocationDistance = .greatestFiniteMagnitude
-
-        for i in 0..<pointCount {
-            let coord = points[i].coordinate
-            let pointLocation = CLLocation(latitude: coord.latitude, longitude: coord.longitude)
-            let dist = userLocation.distance(from: pointLocation)
-            if dist < minDistance {
-                minDistance = dist
-            }
+    /// Trims the planned route to the part ahead of the user, so nothing is
+    /// drawn behind them as they move.
+    func updateRemainingRoute(for userLocation: CLLocation) {
+        guard runSession.state != .idle, let route = mapState.route else {
+            remainingRoute = []
+            return
         }
 
-        return minDistance
+        if route !== trackedRoute {
+            trackedRoute = route
+            routePoints = route.polyline.mapPoints
+            routeProgressSegment = 0
+        }
+
+        guard let projection = RouteProjection.project(
+            MKMapPoint(userLocation.coordinate),
+            onto: routePoints,
+            fromSegment: routeProgressSegment
+        ) else { return }
+
+        routeProgressSegment = projection.segmentIndex
+        let ahead = routePoints[(projection.segmentIndex + 1)...].map(\.coordinate)
+        remainingRoute = [projection.point.coordinate] + ahead
     }
 }

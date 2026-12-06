@@ -37,7 +37,7 @@ struct CircleProgressView: View {
                 Text(progress.percentageString())
                     .font(.largeTitle)
                     .bold()
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(.primary)
 
                 Text("Today's Goal")
                     .font(.caption)

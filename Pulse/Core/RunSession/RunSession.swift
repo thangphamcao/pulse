@@ -9,11 +9,9 @@ final class RunSession {
 
     private(set) var state: RunState = .idle
     private(set) var recordedTrack: [CLLocation] = []
-    private(set) var currentMetrics = RunMetrics()
     private(set) var splits: [RunSplit] = []
 
-    /// Smoothed coordinate array for polyline rendering.
-    /// Updated less frequently than raw GPS to avoid jitter.
+    /// Thinned run coordinates (≥ 1.5 m apart), saved in the crash backup.
     private(set) var smoothedRoute: [CLLocationCoordinate2D] = []
 
     let timer = RunTimer()
@@ -42,8 +40,13 @@ final class RunSession {
     private let minPointDistance: CLLocationDistance = 1.5
     /// Fixes less accurate than this are ignored for distance and the polyline.
     private let maxAcceptedAccuracy: CLLocationAccuracy = 20.0
-    /// Implied speed above this (≈ 43 km/h) is a GPS jump, not running.
-    private let maxPlausibleSpeed: CLLocationSpeed = 12.0
+    /// Implied speed above this (180 km/h) is a GPS jump. Generous on purpose:
+    /// the Simulator's Freeway Drive moves at ~30 m/s and must still record.
+    private let maxPlausibleSpeed: CLLocationSpeed = 50
+    /// After this many jumps in a row the position is real (for example after
+    /// a long GPS outage), so the next fix starts a new segment instead.
+    private let maxConsecutiveJumps = 3
+    private var consecutiveJumps = 0
 
     init(locationManager: LocationManager, weightKg: Double = 70) {
         self.locationManager = locationManager
@@ -85,7 +88,7 @@ final class RunSession {
         totalDistance = 0
         totalElevationGain = 0
         lastAcceptedLocation = nil
-        currentMetrics = RunMetrics()
+        consecutiveJumps = 0
         timer.reset()
         timer.start()
         locationManager.startNavigationUpdates()
@@ -98,6 +101,7 @@ final class RunSession {
         timer.pause()
         // Start a new segment on resume
         lastAcceptedLocation = nil
+        consecutiveJumps = 0
     }
 
     func resume() {
@@ -130,7 +134,7 @@ final class RunSession {
         totalDistance = 0
         totalElevationGain = 0
         lastAcceptedLocation = nil
-        currentMetrics = RunMetrics()
+        consecutiveJumps = 0
         state = .idle
         locationManager.setBackgroundTracking(false)
         RunSessionBackup.clear()
@@ -139,7 +143,7 @@ final class RunSession {
     // MARK: - GPS update
 
     private func addLocation(_ location: CLLocation) {
-        guard state == .running, isAccepted(location) else { return }
+        guard state == .running, acceptFix(location) else { return }
 
         // Only add distance within a segment; the first fix after start or
         // resume just anchors the new segment.
@@ -154,15 +158,15 @@ final class RunSession {
         lastAcceptedLocation = location
 
         recordedTrack.append(location)
-        updateMetrics()
         checkSplit()
         appendToSmoothedRoute(location)
         saveBackupIfNeeded()
     }
 
     /// Rejects inaccurate fixes, out-of-order fixes, and GPS jumps that
-    /// imply an impossible running speed.
-    private func isAccepted(_ location: CLLocation) -> Bool {
+    /// imply an impossible speed. Repeated jumps re-anchor the segment so
+    /// recording can never get stuck rejecting every fix.
+    private func acceptFix(_ location: CLLocation) -> Bool {
         guard location.horizontalAccuracy >= 0,
               location.horizontalAccuracy <= maxAcceptedAccuracy
         else { return false }
@@ -172,7 +176,18 @@ final class RunSession {
         let elapsed = location.timestamp.timeIntervalSince(previous.timestamp)
         guard elapsed > 0 else { return false }
 
-        return location.distance(from: previous) / elapsed <= maxPlausibleSpeed
+        guard location.distance(from: previous) / elapsed > maxPlausibleSpeed else {
+            consecutiveJumps = 0
+            return true
+        }
+
+        consecutiveJumps += 1
+        guard consecutiveJumps >= maxConsecutiveJumps else { return false }
+
+        // Start a new segment here without counting the jump itself
+        consecutiveJumps = 0
+        lastAcceptedLocation = nil
+        return true
     }
 
     /// Saves a backup every ~10 GPS updates to reduce write frequency.
@@ -195,7 +210,7 @@ final class RunSession {
     }
 
     /// Only appends to the polyline when the point is far enough from the
-    /// previous point to avoid visual jitter. Accuracy is checked in `isAccepted`.
+    /// previous point to avoid visual jitter. Accuracy is checked in `acceptFix`.
     private func appendToSmoothedRoute(_ location: CLLocation) {
         if let last = smoothedRoute.last {
             let lastLocation = CLLocation(latitude: last.latitude, longitude: last.longitude)
@@ -208,7 +223,9 @@ final class RunSession {
 
     // MARK: - Metrics calculation
 
-    private func updateMetrics() {
+    /// Live metrics. Duration comes from the timer, so time and pace keep
+    /// updating between GPS fixes, not only when a fix is accepted.
+    var currentMetrics: RunMetrics {
         let distance = totalDistance
         let duration = timer.elapsed
         let elevationGain = totalElevationGain
@@ -230,7 +247,7 @@ final class RunSession {
             weightKg: weightKg
         )
 
-        currentMetrics = RunMetrics(
+        return RunMetrics(
             distance: distance,
             duration: duration,
             pace: pace,

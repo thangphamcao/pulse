@@ -33,63 +33,40 @@ final class SearchManager<Service: SearchService> {
     }
     
     func updateText(_ text: String) {
-        
         state.text = text
-        
+
         searchTask?.cancel()
-        
-        guard state.isSearching else {
+
+        let query = state.query
+        guard !query.isEmpty else {
             state.results = []
+            state.resultsQuery = nil
             onResultsUpdated?([])
             return
         }
-        
-        
+
         searchTask = Task {
-            
+            // Debounce so a search isn't sent for every keystroke
             try? await Task.sleep(for: .milliseconds(300))
-            
-            guard !Task.isCancelled else {
-                return
-            }
-            
-            state.isLoading = true
-            
-            do {
-                
-                let results = try await service.search(
-                    keyword: text
-                )
-                
-                
-                guard !Task.isCancelled else {
-                    state.isLoading = false
-                    return
-                }
-                
-                
-                state.results = results
-                state.isLoading = false
-                
-                onResultsUpdated?(results)
-                
-                
-            } catch {
-                state.isLoading = false
-                state.results = []
-                onResultsUpdated?([])
-            }
+            guard !Task.isCancelled else { return }
+
+            let results = (try? await service.search(keyword: query)) ?? []
+
+            // A newer keystroke owns the state now
+            guard !Task.isCancelled else { return }
+
+            state.results = results
+            state.resultsQuery = query
+            onResultsUpdated?(results)
         }
     }
-    
+
     func submit() {
-        state.hasSubmitted = true
         clear()
     }
-    
+
     func clear() {
         searchTask?.cancel()
         state.clear()
-        state.hasSubmitted = true
     }
 }

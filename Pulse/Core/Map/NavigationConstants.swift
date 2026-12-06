@@ -54,8 +54,16 @@ enum NavigationConstants: Sendable {
     /// Pitch tolerance used to determine when camera handoff is complete.
     static let handoffPitchTolerance: CGFloat = 2.0
 
-    /// Ratio used to shift the camera center ahead of the user's position.
-    static let lookAheadRatio: Double = 0.15
+    /// Where the user sits on screen during a run, as a fraction of the map
+    /// height measured from the bottom edge, leaving most of the view ahead.
+    static let runningUserScreenPosition: Double = 0.30
+
+    /// Where the user sits on screen outside a run: the center.
+    static let centeredUserScreenPosition: Double = 0.5
+
+    /// MapKit's camera uses a fixed 30° vertical field of view
+    /// (measured with `MKMapView` at several distances and pitches).
+    static let verticalHalfFieldOfView: Double = 15
 
     /// Preferred camera frame-rate range.
     static let cameraFrameRate: (minimum: Float, maximum: Float) = (30, 60)
